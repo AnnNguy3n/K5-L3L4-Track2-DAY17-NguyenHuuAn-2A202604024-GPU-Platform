@@ -21,7 +21,11 @@ Trình bày ngắn đường đi từ profile GPU đến cách chạy song song,
 
 ### S1 — GPU
 
-Dẫn đến [STACK.md](../../submission/s1/STACK.md), [OPTIMISE.md](../../submission/s1/OPTIMISE.md) và [s1.json](../../results/s1.json). Ghi tag baseline, các tag tối ưu, tag được export và đường dẫn raw benchmark/profile tương ứng. Giải thích thay đổi không giúp ích trong OPTIMISE bằng số của chính mình.
+Tôi chạy ResNet-18 trên Tesla T4 của Google Colab, đo baseline và profile trước khi sửa pipeline, rồi thực hiện bốn lượt đo hợp lệ. Thử nghiệm `2workers` giúp tôi thấy thời gian chờ batch giảm từ 5,81 xuống 1,36 ms trong khi train throughput giảm 6,20%. Trong các lượt còn lại, gom loss theo nhóm cải thiện tốc độ train, còn tăng batch inference lên 32 cải thiện số ảnh xử lý mỗi giây. [Stack GPU](../../submission/s1/STACK.md) · [Benchmark baseline](../../results/s1/bench_baseline.json) · [Profile baseline](../../results/s1/profile_baseline_summary.json) · [Phân tích từng lượt](../../submission/s1/OPTIMISE.md)
+
+Tôi export tag `trainloss-buffer-infer-bs32` vì cấu hình này cải thiện train 15,78% và inference 25,69% so với baseline. Kết quả dùng cho các phần sau là 2.392,21 ảnh/s, p95 4,37 ms mỗi batch và cold start 0,197 s. Agreement của lượt export đạt 100%. [Benchmark lượt gộp](../../results/s1/bench_trainloss-buffer-infer-bs32.json) · [Profile lượt gộp](../../results/s1/profile_trainloss-buffer-infer-bs32_summary.json) · [Kết quả S1 đã export](../../results/s1.json)
+
+Tôi dùng Codex để trao đổi về cách tối ưu, đối chiếu số liệu và hỗ trợ soạn nháp phần trình bày. Tôi kiểm chứng các thay đổi bằng các lượt chạy Colab và đối chiếu kết luận với JSON do benchmark và profiler tạo ra.
 
 ### S2 — Cụm worker
 
