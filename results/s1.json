@@ -1,0 +1,11 @@
+{
+  "source": "bench_trainloss-buffer-infer-bs32.json",
+  "gpu": "Tesla T4",
+  "valid": true,
+  "X_gpu_img_s": 2392.2055808553564,
+  "batch": 32,
+  "p50_ms": 3.302891999737767,
+  "p95_ms": 4.365648399834754,
+  "T_cold_s": 0.196845182999823,
+  "time": 1796138991.9387982
+}
