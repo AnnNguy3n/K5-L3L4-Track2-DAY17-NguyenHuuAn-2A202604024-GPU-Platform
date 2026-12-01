@@ -1,0 +1,66 @@
+# Bằng chứng nằm trong results/. Các giả định triển khai được giải thích trong DESIGN.md.
+app:
+  name: Phân loại ảnh kiện hàng LogiX-VN
+  one_line: Trả nhãn phân loại cho camera tại các trạm điều hướng kiện hàng.
+
+load:
+  peak_rps: 600
+  peak_to_avg: 4
+  slo_p95_ms: 150
+  assumption_why: 100 trạm thay cho 1 trạm thử nghiệm, mỗi trạm gửi tối đa 6 ảnh/s ở giờ cao điểm. Giả định 4 giờ ở 600 request/s và 20 giờ ở 60 request/s. Mục tiêu 150 ms dành cho toàn bộ lượt gửi ảnh và trả nhãn trước khi điều hướng kiện.
+
+tiers:
+  - name: parcel-api
+    kind: Deployment
+    bound: cpu
+    load_share: 1.0
+    per_replica_rps: 800
+    target_util: 0.65
+    replicas_peak: 2
+    replicas_min: 1
+    latency_s: 0.008
+    in_flight: 4.8
+    cold_start_s: 5
+    scale_signal: cpu
+    gpu: {type: none, per_replica: 0, sharing: none}
+  - name: parcel-inference
+    kind: Deployment
+    bound: gpu
+    load_share: 1.0
+    per_replica_rps: 577.714185396855
+    target_util: 0.7
+    replicas_peak: 2
+    replicas_min: 1
+    latency_s: 0.025
+    in_flight: 15
+    cold_start_s: 20
+    scale_signal: queue_depth
+    gpu: {type: NVIDIA T4, per_replica: 1, sharing: dedicated}
+
+evidence:
+  from_s1:
+    X_gpu_img_s: 2392.2055808553564
+    T_cold_s: 0.196845182999823
+  from_s2:
+    queue_policy_p95_wait_s: 2
+    cpu_policy_p95_wait_s: 127
+
+cost:
+  gpu_hour_usd: 0.35
+  gpu_hours_per_day_min: 24
+  gpu_hours_per_day_peak: 48
+  usd_per_1k_requests: 0.0007593235596707818
+
+failure_modes:
+  - what: Một camera gửi ảnh lỗi liên tiếp hoặc gửi lại cùng mã ảnh.
+    detect: Tỷ lệ lỗi giải mã và số lượt gửi trùng theo mã trạm tăng.
+    respond: Trả 422 cho ảnh lỗi, tái sử dụng nhãn đã có cho cùng khóa ảnh và đưa kiện chưa có kết quả sang kiểm tra thủ công.
+  - what: Model mới không warm-up được hoặc thiếu bộ nhớ GPU.
+    detect: Probe không chuyển sang Ready, lỗi khởi tạo CUDA hoặc thời gian rollout vượt ngưỡng.
+    respond: Giữ bản cũ đang Ready, dừng rollout và lùi về image đã chạy ổn định.
+  - what: Nhiều trạm gửi dồn ảnh khi số replica Ready chưa đủ.
+    detect: Độ sâu hàng đợi và tuổi request lâu nhất tăng cùng p95 đầu cuối.
+    respond: Tăng replica theo độ sâu hàng đợi, từ chối sớm khi hết chỗ và chuyển kiện quá hạn sang nhánh kiểm tra.
+  - what: Mất một node GPU trong ca cao điểm.
+    detect: Node NotReady, số GPU replica Ready giảm và tốc độ trả nhãn giảm.
+    respond: Service bỏ endpoint lỗi, replica còn lại xử lý trong giới hạn và scheduler tạo pod thay thế khi có GPU.

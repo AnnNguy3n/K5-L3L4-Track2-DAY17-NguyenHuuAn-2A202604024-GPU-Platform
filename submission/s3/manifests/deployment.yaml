@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: parcel-inference
+spec:
+  selector:
+    matchLabels:
+      app: parcel-inference
+  progressDeadlineSeconds: 180
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
+  template:
+    metadata:
+      labels:
+        app: parcel-inference
+    spec:
+      nodeSelector:
+        accelerator: nvidia-t4
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: parcel-inference
+      containers:
+        - name: inference
+          # Image thiết kế. Hợp đồng API và biến môi trường nằm trong DESIGN.md.
+          image: registry.example.com/logix-vn/parcel-inference:resnet18-v1
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: MODEL_PATH
+              value: /models/resnet18.pt
+            - name: MAX_BATCH_SIZE
+              value: "32"
+            - name: MAX_BATCH_WAIT_MS
+              value: "10"
+            - name: MAX_PENDING_REQUESTS
+              value: "32"
+            - name: MAX_QUEUE_WAIT_MS
+              value: "40"
+          resources:
+            requests:
+              cpu: "1"
+              memory: 2Gi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+              nvidia.com/gpu: 1
+          startupProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 60
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: http
+            periodSeconds: 2
+            failureThreshold: 1

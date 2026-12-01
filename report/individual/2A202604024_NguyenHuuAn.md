@@ -1,21 +1,18 @@
 # Báo cáo cá nhân · Lab 17
 
-> Đổi tên file theo `MSSV_HoTen.md`, điền thông tin thật và thay các đoạn hướng dẫn bên dưới bằng phần trình bày của bạn. Không dùng AI viết báo cáo thay mình. Các link có sẵn trỏ đến nơi bạn sẽ tạo bằng chứng; kiểm tra lại trước khi nộp.
-
 ## 1. Thông tin học viên
 
-- Họ và tên:
-- MSSV:
-- Lớp:
-- Email:
-- Link repo bài nộp:
-- Ngày học Day17 theo lịch lớp:
-- Môi trường S1 và laptop S2:
-- Nguồn S1: số đo GPU của mình hoặc fixture dự phòng; ghi rõ lựa chọn và lý do.
+- Họ và tên **Nguyễn Hữu An**
+- MSSV **2A202604024**
+- Lớp **L3-Track2**
+- Email **26ai.annh2@vinuni.edu.vn**
+- Ngày học Day17 **01-12-2026**
+- Tôi đo S1 trên GPU Tesla T4 thật của Google Colab và chạy S2 trên laptop macOS arm64 với Python 3.12.16. [Môi trường Colab](../../results/env.json) · [Môi trường laptop](../../results/local.json)
+- [Repo bài nộp](https://github.com/AnnNguy3n/K5-L3L4-Track2-DAY17-NguyenHuuAn-2A202604024-GPU-Platform)
 
 ## 2. Tóm tắt cách làm
 
-Trình bày ngắn đường đi từ profile GPU đến cách chạy song song, policy scale và thiết kế ứng dụng. Nêu checkpoint đã hoàn thành, checkpoint chưa hoàn thành và giới hạn bằng chứng của mình.
+Tôi dùng profile để chọn từng thay đổi trên GPU, rồi so sánh cách chạy tuần tự, threads, processes và async trên laptop. Sau khi sửa chia shard, tôi chạy lại hai policy autoscale trên cùng một trace. Ở CP5, tôi dùng throughput GPU làm mốc sizing và dùng kết quả mô phỏng để chọn tín hiệu hàng đợi cho dịch vụ phân loại kiện hàng. Kết quả S1 là số đo GPU, S2 gồm số đo laptop và mô phỏng, còn S3 là thiết kế dựa trên các giả định tải và chưa có số đo trên cụm Kubernetes.
 
 ## 3. Kết quả và bằng chứng
 
@@ -41,20 +38,25 @@ Tôi dùng Codex để hỗ trợ sửa runner, shard và policy Queue, đối c
 
 ### S3 — Thiết kế scale
 
-Dẫn đến [design.yaml](../../submission/s3/design.yaml), file `DESIGN.*` thực tế và từng manifest trong `submission/s3/manifests/`. Ghi ứng dụng được chọn và vị trí trả lời tám câu hỏi. Nếu làm bonus, dẫn đến các lệnh, số đo và giải thích tương ứng.
+Tôi chọn mở rộng bộ phân loại ảnh kiện hàng LogiX-VN từ một trạm lên 100 trạm. Với giả định peak 600 request/s và SLO p95 đầu cuối 150 ms, tôi tính cần hai replica API và hai replica inference ở peak. Mỗi replica inference dùng một T4. Tôi lên lịch làm nóng replica thứ hai trước giờ cao điểm và dùng độ sâu hàng đợi để scale thêm khi tải tăng. Tám phần của thiết kế trình bày tải, nút thắt, sizing, kiến trúc, GPU, manifest, tình huống lỗi và chi phí. [Thiết kế CP5](../../submission/s3/DESIGN.md) · [Thông số thiết kế](../../submission/s3/design.yaml)
+
+Tôi viết ba manifest cho tầng GPU. Deployment chỉ chuyển pod sang Ready khi model đã load và warm-up thành công. Service chuyển request nội bộ đến pod Ready, còn ScaledObject đặt mức sàn theo lịch và tăng replica theo độ sâu hàng đợi. [Deployment](../../submission/s3/manifests/deployment.yaml) · [Service](../../submission/s3/manifests/service.yaml) · [Autoscaler](../../submission/s3/manifests/autoscaler.yaml)
 
 ## 4. Quyết định kỹ thuật
 
-Chọn các quyết định có tác động đến kết quả; dẫn số liệu và commit để giải thích vì sao chọn. Nêu một con số bạn có thể bảo vệ trong vấn đáp: nó được đo hoặc tính ở đâu, dùng đơn vị gì và thay đổi thế nào khi điều kiện đầu vào đổi.
+Tôi dùng throughput **1.925,71 ảnh/s** của lượt batch 16 làm mốc và giả định một replica phục vụ được 30% mức đó, khoảng **577,71 request/s** với một ảnh mỗi request. Sau khi áp dụng mức sử dụng mục tiêu 70%, năng lực để tính sizing là **404,40 request/s mỗi replica**. Vì vậy peak 600 request/s cần hai replica GPU. Nếu peak tăng gấp đôi lên 1.200 request/s và các giả định khác giữ nguyên, cần cả ba replica GPU trong giới hạn đã đặt. [Benchmark batch 16](../../results/s1/bench_trainloss-buffer.json) · [Phép tính sizing](../../submission/s3/DESIGN.md#3-sizing-và-cold-start)
 
 ## 5. Khó khăn và cách xử lý
 
-Ghi lỗi thực tế, dấu hiệu quan sát, cách xử lý và kết quả kiểm tra lại. Nếu dùng fixture, mô tả giới hạn và những phần chưa được đo trên GPU thật.
+Ở S1, thêm hai data worker giảm thời gian chờ batch nhưng làm throughput train giảm 6,20%, nên tôi chọn cấu hình khác dựa trên tốc độ cả epoch. Ở S3, cold start 0,197 s trong benchmark chỉ bao gồm phần khởi tạo model và lượt inference đầu sau khi checkpoint đã ở RAM. Tôi dùng 20 s làm giả định cho trường hợp có node GPU rảnh và xét thêm kịch bản 90 s nếu phải tạo node. Phép tính backlog cho thấy scale theo hàng đợi sau khi burst bắt đầu sẽ khó giữ SLO, nên tôi làm nóng trước ca và giới hạn hàng đợi. [Phân tích S1](../../submission/s1/OPTIMISE.md) · [Giả định cold start](../../submission/s3/DESIGN.md#3-sizing-và-cold-start)
 
 ## 6. Tự đánh giá
 
-Đối chiếu CP1–CP5 và rubric. Dẫn kết quả tự kiểm, nêu các mục chưa đạt; phân biệt điểm script ước tính với điểm TA chưa chấm. Ghi công cụ AI đã dùng, mục đích và phần bạn tự kiểm chứng nếu có.
+Kết quả tự kiểm là **14/14 mốc tiến độ** và **19/19 kiểm tra S3**. Điểm script công khai là **60/67**, trong đó S3 đạt **12/12**. Speed-up inference và train ở S1 vẫn chỉ đạt điểm một phần theo ngưỡng thực hành công khai. Phần thiết kế và vấn đáp do TA chấm. Tôi dùng Codex để trao đổi về sizing, hoàn thiện bản thiết kế và manifest, đối chiếu phép tính với JSON S1/S2 và hỗ trợ soạn báo cáo. [Rubric](../../RUBRIC.md)
 
 ## 7. Tài liệu tham khảo
 
-Liệt kê nguồn code, dữ liệu và tài liệu ngoài repo đã sử dụng, kèm link và phần được tham khảo. Nếu không dùng nguồn ngoài, ghi rõ.
+- Hướng dẫn tám câu hỏi, đặc tả manifest và tiêu chí tự kiểm của bài Lab 17. [Hướng dẫn S3](../../docs/s3-design.md)
+- Điều kiện pod nhận traffic và cách yêu cầu GPU trong Deployment. [Kubernetes probes](https://kubernetes.io/docs/concepts/workloads/pods/probes/) · [Kubernetes GPU scheduling](https://kubernetes.io/docs/tasks/manage-gpus/scheduling-gpus/)
+- Scale theo lịch, theo metric hàng đợi và cấu hình dự phòng. [KEDA Cron](https://keda.sh/docs/2.21/scalers/cron/) · [KEDA Prometheus](https://keda.sh/docs/2.21/scalers/prometheus/) · [KEDA ScaledObject](https://keda.sh/docs/2.21/reference/scaledobject-spec/)
+- Quota GPU giữa các nhóm chạy batch và giá tham chiếu T4. [Kueue](https://kueue.sigs.k8s.io/docs/tasks/manage/administer_cluster_quotas/) · [Giá GPU Google Cloud](https://cloud.google.com/products/compute/gpus-pricing?hl=en)
