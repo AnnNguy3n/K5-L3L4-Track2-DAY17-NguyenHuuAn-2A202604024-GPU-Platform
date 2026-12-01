@@ -1,0 +1,7 @@
+{
+  "tag": "trainloss-buffer-infer-bs32",
+  "data_wait_ms": 6.018529999892053,
+  "compute_ms": 16.638007999972615,
+  "time": 1796138472.5730622,
+  "device": "cuda"
+}
