@@ -1,0 +1,13 @@
+{
+  "python": "3.12.16",
+  "os": "Darwin 24.6.0",
+  "machine": "arm64",
+  "cpu_count": 10,
+  "node_hash": "e4212a373cfd",
+  "time": 1796121688.2697759,
+  "torch": null,
+  "spawn_ok": true,
+  "io_ok": true,
+  "py_ok": true,
+  "suggested_n_workers": 8
+}
