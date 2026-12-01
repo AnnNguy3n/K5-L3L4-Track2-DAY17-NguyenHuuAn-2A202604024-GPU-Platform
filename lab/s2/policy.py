@@ -50,15 +50,33 @@ def policy_cpu(obs: Obs, mem: dict) -> int:
 
 
 def policy_queue(obs: Obs, mem: dict) -> int:
-    """TODO (section 2, stage 6): scale on the work that is waiting, not on CPU.
+    """Scale on the estimated backlog when newly requested workers become ready."""
+    current = obs.ready + obs.starting
+    previous_waiting = mem.get("waiting", 0)
+    previous_ready = mem.get("ready", obs.ready)
+    mem["waiting"] = obs.waiting
+    mem["ready"] = obs.ready
 
-    Things a good answer thinks about (no formula given on purpose):
-      * how much work one worker clears per decision interval
-      * workers that are still starting will help soon, but not now
-      * a burst that lasts less than one cold start
-      * scaling down too eagerly, then paying the cold start again
-    """
-    raise NotImplementedError("TODO: section 2, stage 6")
+    if not obs.waiting:
+        idle_since = mem.setdefault("idle_since", obs.t)
+        if obs.t - idle_since >= max(2 * DECIDE_EVERY, obs.cold_s):
+            return max(MIN_WORKERS, current - 1)
+        return current
+
+    mem.pop("idle_since", None)
+    # With queued work, estimate arrivals from recent service and backlog growth.
+    queue_growth = (obs.waiting - previous_waiting) / DECIDE_EVERY
+    recent_capacity = (previous_ready + obs.ready) / 2 * obs.capacity
+    arrival_rate = max(0.0, recent_capacity + queue_growth)
+    ready_capacity = obs.ready * obs.capacity
+    backlog_at_ready = obs.waiting + (arrival_rate - ready_capacity) * obs.cold_s
+    if backlog_at_ready <= 0:
+        return current
+
+    drain_window = max(DECIDE_EVERY, obs.cold_s)
+    desired = math.ceil((arrival_rate + backlog_at_ready / drain_window) / obs.capacity)
+    # Starting workers count toward the target even though they cannot serve yet.
+    return max(current, min(MAX_WORKERS, desired))
 
 
 POLICIES = {"cpu": policy_cpu, "queue": policy_queue}

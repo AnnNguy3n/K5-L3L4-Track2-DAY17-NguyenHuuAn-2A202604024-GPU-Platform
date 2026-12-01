@@ -1,4 +1,4 @@
-# S2 — Kết quả đo song song và scaling (CP3)
+# S2 — Kết quả chạy song song, chia dữ liệu và autoscale
 
 ## Dự đoán và kết quả matrix
 
@@ -36,3 +36,27 @@ Em lấy thời gian của pool **1 process** làm mốc cho thí nghiệm này.
 Từ mô hình Amdahl `S(n) = 1 / (s + (1 − s)/n)`, em đưa về `T(n)/T(1) − 1/n = s · (1 − 1/n)`. Fit bình phương tối thiểu qua gốc với ba mốc 2, 4 và 8 process cho **`s ≈ 0,0441` (4,41%)**. Đây là phần thời gian tuần tự ước lượng theo mô hình cho phép đo này. Thời gian đo có cả tạo pool và giao task, nên hệ số fit cũng chịu ảnh hưởng của các chi phí đó.
 
 Tăng từ 4 lên 8 process giảm thời gian từ 0,531 s xuống 0,328 s, trong khi hiệu suất giảm từ 89,2% còn 72,2%. Với cùng 16 task, 8 process cho thời gian ngắn nhất trong các mốc đã đo, còn 4 process sử dụng số worker hiệu quả hơn.
+
+## CP4 — Chia dữ liệu cho 4 worker
+
+Mỗi process nhận cùng danh sách mã kiện và tự tính rank cho từng kiện. Khi khóa chỉ là mã kho, các kiện cùng kho dồn về một rank. Với `hash()` mặc định của Python, các process khởi động bằng `spawn` còn có thể tính ra rank khác nhau cho cùng một khóa. Em dùng toàn bộ mã kiện làm khóa và lấy phần dư của giá trị SHA-256 theo số worker. Cùng một mã kiện sẽ cho cùng một rank ở cả bốn process. [Mã chia shard](../../lab/s2/shard.py)
+
+Trong lượt kiểm tra, cả **6.000 kiện** đều được xử lý đúng một lần, với **0 kiện mất** và **0 kiện trùng**. Số kiện ở rank 0 đến 3 lần lượt là 1.513, 1.485, 1.464 và 1.538. Rank nhiều nhất xử lý 1.538 kiện so với mức trung bình 1.500 kiện, nên hệ số lệch tải là `1.538 / 1.500 ≈ 1,025×`, dưới ngưỡng 1,25×. [Kết quả shard](../../results/s2/shard.json)
+
+## CP4 — So sánh autoscale theo CPU và hàng đợi
+
+Em chạy hai policy trên cùng trace mô phỏng, seed **1054**, với cold start **0,197 s** lấy từ S1. Cả hai lượt đều phục vụ đủ **1.653 task**. SLO của mô phỏng là thời gian chờ trong hàng đợi không quá 2 s. [Kết quả S1](../../results/s1.json) · [Mô phỏng CPU](../../results/s2/autoscale_cpu_sim.json) · [Mô phỏng Queue](../../results/s2/autoscale_queue_sim.json)
+
+| Chỉ số | CPU | Queue |
+|---|---:|---:|
+| P95 thời gian chờ (s) | 127 | 2 |
+| Task chờ quá 2 s | 93,28% | 0% |
+| Tổng worker-giây | 208 | 325 |
+| Tổng thời gian chờ vượt SLO (task-giây) | 105.150 | 0 |
+| Chi phí theo công thức lab | 21.238 | 325 |
+
+Ở giây 69, policy CPU vẫn giữ 1 worker Ready dù còn 1.052 task trong hàng đợi. CPU lúc đó chỉ ở 15% vì workload chủ yếu chờ I/O, thấp hơn mục tiêu 60% của policy. Với Queue, tại giây 30 còn 68 task chờ, 5 worker Ready và 2 worker đang khởi động. Đến giây 31, cả 7 worker đã Ready và hàng đợi giảm còn 49 task. [Mô phỏng CPU](../../results/s2/autoscale_cpu_sim.json) · [Mô phỏng Queue](../../results/s2/autoscale_queue_sim.json)
+
+Policy Queue dùng biến động của hàng đợi để ước lượng lượng việc còn tồn khi worker mới sẵn sàng. Worker đang khởi động được tính vào tổng số worker đã yêu cầu. Chỉ worker Ready được tính vào công suất phục vụ hiện tại. Khi hàng đợi rỗng liên tục qua khoảng chờ bằng giá trị lớn hơn giữa 10 s và cold start, policy giảm từng worker để tránh phải khởi động lại sau một khoảng lắng ngắn. [Mã autoscaler](../../lab/s2/policy.py)
+
+Queue dùng thêm 117 worker-giây trong lượt này. Phần tăng đó được bù bởi việc loại bỏ 105.150 task-giây chờ vượt SLO. Theo công thức của lab, mỗi task-giây vượt SLO cộng 0,2 đơn vị vào chi phí, nên tổng chi phí giảm từ 21.238 còn 325. Mức giảm này phản ánh trace và cold start của lượt mô phỏng trên. [Kết quả S2 đã export](../../results/s2.json)

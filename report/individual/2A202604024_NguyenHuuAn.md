@@ -29,7 +29,15 @@ Tôi dùng Codex để trao đổi về cách tối ưu, đối chiếu số li�
 
 ### S2 — Cụm worker
 
-Dẫn đến [dự đoán ban đầu](../../submission/s2/predictions.yaml), [FINDINGS.md](../../submission/s2/FINDINGS.md) và [s2.json](../../results/s2.json). Ghi commit lưu dự đoán trước matrix; chỉ ra bằng chứng spawn, matrix, scaling, shard và so sánh hai policy.
+Tôi dùng 8 worker để đo matrix trên laptop macOS. Chín dự đoán được lưu ở commit `ddcc789` trước khi đo. Sau khi sửa demo và các runner, `s2 spawn` chạy thành công và matrix có kết quả ở cả 12 ô. Tôi giữ start method `spawn` cho process pool và dùng semaphore để giới hạn số tác vụ async chạy đồng thời. [Dự đoán ban đầu](../../submission/s2/predictions.yaml) · [Demo spawn](../../lab/s2/demo_spawn.py) · [Các runner](../../lab/s2/executors.py) · [Kết quả matrix](../../results/s2/matrix.json)
+
+Chênh lệch lớn nhất là W2 dùng threads, đạt 7,39× so với dự đoán 4,00×. Phần băm SHA-256 nhả GIL nên các thread có thể băm song song. Với W1 là vòng lặp Python thuần, threads chỉ đạt 0,99× còn processes đạt 4,97×. Ở W3, threads và async cùng hoàn thành trong khoảng 0,78 s vì cả hai có thể xử lý các request khác trong lúc chờ socket. [Đối chiếu dự đoán và số đo](../../submission/s2/FINDINGS.md#dự-đoán-và-kết-quả-matrix)
+
+Khi tăng từ 1 lên 8 process ở W1, thời gian giảm từ 1,894 s xuống 0,328 s. Speed-up đạt 5,78× và hiệu suất ở 8 process là 72,2%. Tôi fit định luật Amdahl từ ba mốc 2, 4 và 8 process, ước lượng phần thời gian tuần tự là 4,41% trong điều kiện đo này. [Kết quả scaling W1](../../results/s2/scale_w1_processes.json) · [Cách tính Amdahl](../../submission/s2/FINDINGS.md#scaling-w1-và-định-luật-amdahl)
+
+Ở CP4, tôi dùng toàn bộ mã kiện làm khóa và SHA-256 để các process tính cùng một rank cho mỗi kiện. Với 4 worker, cả 6.000 kiện được xử lý đúng một lần và hệ số lệch tải là 1,025×. Khi mô phỏng hai policy trên cùng tải với cold start 0,197 s từ S1, Queue giảm p95 thời gian chờ từ 127 s xuống 2 s. Queue dùng thêm 117 worker-giây, đồng thời đưa tỷ lệ task chờ quá SLO 2 s từ 93,28% về 0%. [Phân tích CP4](../../submission/s2/FINDINGS.md#cp4--so-sánh-autoscale-theo-cpu-và-hàng-đợi) · [Kết quả shard](../../results/s2/shard.json) · [Mô phỏng CPU](../../results/s2/autoscale_cpu_sim.json) · [Mô phỏng Queue](../../results/s2/autoscale_queue_sim.json) · [Kết quả S2 đã export](../../results/s2.json)
+
+Tôi dùng Codex để hỗ trợ sửa runner, shard và policy Queue, đối chiếu các JSON kết quả và soạn nháp phần trình bày S2.
 
 ### S3 — Thiết kế scale
 
