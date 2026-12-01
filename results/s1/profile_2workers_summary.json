@@ -1,0 +1,7 @@
+{
+  "tag": "2workers",
+  "data_wait_ms": 1.361271999485325,
+  "compute_ms": 21.2270570000328,
+  "time": 1796135942.8126578,
+  "device": "cuda"
+}
